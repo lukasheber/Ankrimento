@@ -558,3 +558,79 @@ def test_links_between_documents_travel_both_ways(rt, pair, tmp_path):
     on_desktop = list_connections(desktop.addon, desktop.profile, source, 0)
     assert [row["target"]["passage"]["quote"] for row in on_desktop] == ["a place"]
     db.close_connection()
+
+
+# --- Why syncing is not working, said on the phone and to the computer ----------------------------------------------
+
+def _synced_once(rt, tmp_path):
+    from ankrimento import facade
+    from incremento.backend import sync_service
+    from incremento.backend.profile_startup import prepare_storage
+    from incremento.backend.sync_store import MemoryStore
+
+    store = MemoryStore()
+    desktop = Device(rt.col, str(tmp_path / "desktop" / "addons21" / "incremento"), "Desktop health")
+    prepare_storage(desktop.addon, desktop.profile)
+    sync_service.configure(desktop.addon, desktop.profile, "store:desktop", query=rt.col.db.all, store=store)
+    desktop.set_priority(_card(rt), 21.0)
+    desktop.sync(store)
+    facade.engine_sync(store, "saf:content://tree/health")
+    return desktop, store
+
+
+def test_a_sync_that_failed_in_the_background_is_said_on_the_phone_and_to_the_computer(rt, phone_profile, tmp_path,
+                                                                                       monkeypatch):
+    from ankrimento import facade
+    from incremento.backend import db, sync_service
+
+    desktop, store = _synced_once(rt, tmp_path)
+    facade.sync_describe(json.dumps({"App": "Ankrimento test", "Android": "14"}))
+    assert json.loads(facade.sync_state())["error"] is None
+
+    def full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(sync_service, "receive", full)
+    with pytest.raises(OSError):
+        facade.engine_sync(store, "saf:content://tree/health")
+    monkeypatch.undo()
+
+    state = json.loads(facade.sync_state())
+    assert state["configured"] and "No space left on device" in state["error"]
+    notes, _ = sync_service.library_notes(desktop.addon, desktop.profile, store=store)
+    (note,) = notes.values()
+    assert "No space left on device" in note.error and note.about == {"App": "Ankrimento test", "Android": "14"}
+    facade.sync_describe("{}")
+    db.close_connection()
+
+
+def test_the_sync_report_to_share_says_what_the_phone_knows(rt, phone_profile, tmp_path):
+    from ankrimento import facade
+    from incremento.backend import db
+
+    _synced_once(rt, tmp_path)
+    report = tmp_path / "report.txt"
+
+    facade.sync_report(str(report), json.dumps({"App": "Ankrimento test", "Free storage": "12.0 GB"}))
+
+    text = report.read_text(encoding="utf-8")
+    assert text.startswith("Incremento Sync report")
+    assert "App: Ankrimento test" in text and "Free storage: 12.0 GB" in text
+    assert "== This device's last sync" in text and "== Recent log" in text and "sync finished" in text
+    db.close_connection()
+
+
+def test_a_report_with_a_hub_that_cannot_be_reached_is_still_written(rt, phone_profile, tmp_path):
+    from ankrimento import facade
+    from incremento.backend import db
+    from incremento.backend.sync_http import Pairing, new_key
+
+    _synced_once(rt, tmp_path)
+    report = tmp_path / "report.txt"
+    unreachable = Pairing("127.0.0.1", 9, "phone", new_key()).code()
+
+    facade.sync_report(str(report), "{}", unreachable)
+
+    text = report.read_text(encoding="utf-8")
+    assert "Incremento Sync report" in text and unreachable not in text
+    db.close_connection()

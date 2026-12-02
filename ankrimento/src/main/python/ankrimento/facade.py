@@ -9,6 +9,7 @@ the same calls are made here in the same order; those places are marked
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 from aqt import gui_hooks
@@ -1629,6 +1630,63 @@ def engine_sync_hub(code: str, publish_only: bool = False, budget_seconds: float
         return _dumps(result)
     finally:
         store.close()
+
+
+def sync_describe(fields_json: str) -> None:
+    """What this device runs (app version, Android, model), told to the computer with each sync's note."""
+    from incremento.backend import sync_health
+
+    fields = json.loads(fields_json)
+    sync_health.set_about({str(key): str(value) for key, value in fields.items()})
+
+
+def sync_state() -> str:
+    """This device's last Incremento sync, from the note it left (see ``sync_health``), as JSON: ``configured``,
+    ``at`` (or null), ``error``, ``skipped`` with ``skipped_why``, ``incomplete``, ``refused``, ``free_bytes`` and
+    ``low_storage``. Read from this device only: it says why a sync failed even when the computer cannot be reached.
+    """
+    state: dict[str, Any] = {"configured": False, "at": None, "error": None, "skipped": 0, "skipped_why": "",
+                             "incomplete": 0, "refused": 0, "free_bytes": None, "low_storage": False}
+    if not addon.sync_enabled():
+        return _dumps(state)
+    from incremento.backend import sync_health, sync_service
+
+    rt = runtime.current()
+    addon_dir, profile = str(rt.addon_dir), rt.profile
+    state["configured"] = sync_service.status(addon_dir, profile).configured
+    health = sync_health.read_local(addon_dir, profile)
+    if health is not None:
+        issues = dict(health.issues())
+        state.update(at=health.at, error=health.error, skipped=health.skipped,
+                     skipped_why=issues.get("skipped", {}).get("why", ""), incomplete=health.incomplete,
+                     refused=health.refused_for_good, free_bytes=health.free_bytes,
+                     low_storage="low_storage" in issues)
+    return _dumps(state)
+
+
+def sync_report(path: str, extra_json: str, code: str = "") -> None:
+    """The report to send for help with syncing, written to ``path``: the same as the computer's *Save log…*
+    (versions, what was found, what waits, what the computer noted, the recent sync log), with ``extra_json`` (the
+    app and the device) at the top. With ``code`` (the hub's pairing code) it also reads what the computer noted; a
+    computer that cannot be reached is left out. Never a key, a pairing code or an address."""
+    from incremento.backend import sync_service
+
+    rt = runtime.current()
+    extra = {str(key): str(value) for key, value in json.loads(extra_json).items()}
+    store = None
+    if code and addon.sync_enabled():
+        try:
+            from incremento.backend.sync_http import HttpStore, Pairing
+
+            store = HttpStore.from_pairing(Pairing.from_code(code))
+        except Exception as exc:  # a broken code is said in the report, not raised
+            extra["Hub"] = f"could not be used: {type(exc).__name__}"
+    try:
+        report = sync_service.diagnostics(str(rt.addon_dir), rt.profile, rt.col.db.all, extra=extra, store=store)
+    finally:
+        if store is not None:
+            store.close()
+    Path(path).write_text(report, encoding="utf-8")
 
 
 def _peer_changed_at(store: Any) -> float | None:

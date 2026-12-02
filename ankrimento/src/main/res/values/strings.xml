@@ -76,7 +76,23 @@
         <item quantity="other">%d changes sent from this device.</item>
     </plurals>
     <string name="ankrimento_sync_conflicts">%1$d records changed on two devices; this device\'s value was kept</string>
-    <string name="ankrimento_sync_problems">%1$d files in the sync library were skipped</string>
+    <string name="ankrimento_sync_problems">%1$d problems while syncing Incremento data. The first: %2$s</string>
+    <string name="ankrimento_sync_status">Last Incremento sync</string>
+    <string name="ankrimento_sync_status_never">Not synced yet</string>
+    <string name="ankrimento_sync_status_ok">Synced %1$s</string>
+    <string name="ankrimento_sync_status_failed">Failed %1$s: %2$s</string>
+    <plurals name="ankrimento_sync_status_skipped">
+        <item quantity="one">%1$s: %2$d batch of the computer\'s changes was skipped, so the ones after it wait. %3$s</item>
+        <item quantity="other">%1$s: %2$d batches of the computer\'s changes were skipped, so the ones after them wait. %3$s</item>
+    </plurals>
+    <plurals name="ankrimento_sync_status_incomplete">
+        <item quantity="one">Waiting for %1$d batch of changes that is not complete yet</item>
+        <item quantity="other">Waiting for %1$d batches of changes that are not complete yet</item>
+    </plurals>
+    <string name="ankrimento_sync_status_low_storage">Storage almost full: %1$s free. Documents may not fit.</string>
+    <string name="ankrimento_sync_report">Share sync report</string>
+    <string name="ankrimento_sync_report_summary">For help when Incremento data doesn\'t sync: versions, counts, document names and the recent sync log. No passwords, keys or addresses.</string>
+    <string name="ankrimento_sync_report_failed">Creating the sync report failed: %1$s</string>
     <string name="ankrimento_sync_receiving_documents">Receiving documents from your computer: %1$d of %2$d</string>
     <string name="ankrimento_sync_sending_documents">Sending documents to your computer: %1$d of %2$d</string>
     <string name="ankrimento_sync_report_still_title">Still syncing with your computer</string>

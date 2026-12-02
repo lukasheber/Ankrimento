@@ -321,6 +321,8 @@ class IncrementoMenu(
         val result = (if (maxSlices == null) Ankrimento.syncInSlices() else Ankrimento.syncInSlices(maxSlices)) ?: return
         if (result.more) Ankrimento.resumeUnfinishedSync()
         val changed = result.sent > 0 || result.received > 0 || result.applied > 0 || result.filesReceived > 0 || result.filesSent > 0
+        // Storage running out is why documents stop arriving on a phone: said whenever the person syncs.
+        val state = runCatching { CollectionManager.withCol { Ankrimento.syncState() } }.getOrNull()
         listOfNotNull(
             when {
                 changed -> doneText(result)
@@ -328,9 +330,14 @@ class IncrementoMenu(
                 else -> null
             },
             result.conflicts.takeIf { it > 0 }?.let { activity.getString(R.string.ankrimento_sync_conflicts, it) },
-            result.problems.size
-                .takeIf { it > 0 }
-                ?.let { activity.getString(R.string.ankrimento_sync_problems, it) },
+            result.problems.firstOrNull()?.let { activity.getString(R.string.ankrimento_sync_problems, result.problems.size, it) },
+            state?.takeIf { it.lowStorage && it.freeBytes != null }?.let {
+                activity.getString(
+                    R.string.ankrimento_sync_status_low_storage,
+                    android.text.format.Formatter
+                        .formatShortFileSize(activity, it.freeBytes!!),
+                )
+            },
         ).takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::toast)
     }
 

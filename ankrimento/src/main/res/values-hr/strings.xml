@@ -82,7 +82,25 @@
         <item quantity="other">S ovog uređaja poslano je %d promjena.</item>
     </plurals>
     <string name="ankrimento_sync_conflicts">%1$d zapisa promijenjeno je na dva uređaja; zadržana je vrijednost ovog uređaja</string>
-    <string name="ankrimento_sync_problems">%1$d datoteka u mapi za sinkronizaciju je preskočeno</string>
+    <string name="ankrimento_sync_problems">%1$d problema pri sinkronizaciji podataka Incrementa. Prvi: %2$s</string>
+    <string name="ankrimento_sync_status">Zadnja sinkronizacija Incrementa</string>
+    <string name="ankrimento_sync_status_never">Još nije sinkronizirano</string>
+    <string name="ankrimento_sync_status_ok">Sinkronizirano %1$s</string>
+    <string name="ankrimento_sync_status_failed">Nije uspjelo %1$s: %2$s</string>
+    <plurals name="ankrimento_sync_status_skipped">
+        <item quantity="one">%1$s: preskočen je %2$d skup promjena s računala, pa oni nakon njega čekaju. %3$s</item>
+        <item quantity="few">%1$s: preskočena su %2$d skupa promjena s računala, pa oni nakon njih čekaju. %3$s</item>
+        <item quantity="other">%1$s: preskočeno je %2$d skupova promjena s računala, pa oni nakon njih čekaju. %3$s</item>
+    </plurals>
+    <plurals name="ankrimento_sync_status_incomplete">
+        <item quantity="one">Čeka se %1$d skup promjena koji još nije potpun</item>
+        <item quantity="few">Čekaju se %1$d skupa promjena koji još nisu potpuni</item>
+        <item quantity="other">Čeka se %1$d skupova promjena koji još nisu potpuni</item>
+    </plurals>
+    <string name="ankrimento_sync_status_low_storage">Prostor za pohranu gotovo je pun: slobodno %1$s. Dokumenti možda neće stati.</string>
+    <string name="ankrimento_sync_report">Podijeli izvješće o sinkronizaciji</string>
+    <string name="ankrimento_sync_report_summary">Za pomoć kad se podaci Incrementa ne sinkroniziraju: verzije, brojevi, nazivi dokumenata i nedavni zapisnik sinkronizacije. Bez lozinki, ključeva ili adresa.</string>
+    <string name="ankrimento_sync_report_failed">Izrada izvješća o sinkronizaciji nije uspjela: %1$s</string>
     <string name="ankrimento_sync_receiving_documents">Primanje dokumenata s računala: %1$d od %2$d</string>
     <string name="ankrimento_sync_sending_documents">Slanje dokumenata na računalo: %1$d od %2$d</string>
     <string name="ankrimento_sync_report_still_title">Sinkronizacija s računalom još traje</string>

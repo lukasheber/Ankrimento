@@ -137,6 +137,20 @@ object Ankrimento {
 
     private var syncHubCode = ""
 
+    /** What this device runs, as the sync report and the computer are told: app version, Android, model. */
+    var about: Map<String, String> = emptyMap()
+        private set
+
+    private fun deviceAbout(context: Context): Map<String, String> {
+        val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+        return linkedMapOf(
+            "App" to "Ankrimento ${version.orEmpty()}",
+            "Android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+            "Device" to "${Build.MANUFACTURER} ${Build.MODEL}",
+            "ABI" to Build.SUPPORTED_ABIS.firstOrNull().orEmpty(),
+        )
+    }
+
     /**
      * Starts Python and imports the slow, collection-independent modules, off
      * the collection queue, so a later [start] is quick. Only once Incremento
@@ -191,6 +205,10 @@ object Ankrimento {
         )
         syncAddonEnabled = settings.syncAddonEnabled
         facade = python.getModule("ankrimento.facade")
+        about = deviceAbout(context)
+        // Said with each sync's note, so the computer knows what the phone runs when it cannot sync.
+        runCatching { requireFacade().callAttr("sync_describe", JSONObject(about).toString()) }
+            .onFailure { Timber.w(it, "Describing this device to the sync engine failed") }
         ChangeManager.subscribe(operationListener)
         syncHubCode = settings.syncHubCode
         Timber.i("Ankrimento started for profile '%s'", profile)
@@ -2263,6 +2281,53 @@ object Ankrimento {
     @WorkerThread
     fun supportBundle(file: File) {
         requireFacade().callAttr("support_bundle", file.absolutePath)
+    }
+
+    /**
+     * This device's last Incremento sync, from the note the sync engine leaves after each one, read on this device
+     * only: why a sync in the background failed, batches of the computer's changes it skipped, and whether storage is
+     * running out. [at] is null before the first sync.
+     */
+    data class SyncState(
+        val configured: Boolean,
+        val at: Long?,
+        val error: String?,
+        val skipped: Int,
+        val skippedWhy: String,
+        val incomplete: Int,
+        val refused: Int,
+        val freeBytes: Long?,
+        val lowStorage: Boolean,
+    )
+
+    @WorkerThread
+    fun syncState(): SyncState {
+        val json = JSONObject(requireFacade().callAttr("sync_state").toString())
+        return SyncState(
+            configured = json.optBoolean("configured"),
+            at = if (json.isNull("at")) null else json.getLong("at"),
+            error = if (json.isNull("error")) null else json.getString("error"),
+            skipped = json.optInt("skipped"),
+            skippedWhy = json.optString("skipped_why"),
+            incomplete = json.optInt("incomplete"),
+            refused = json.optInt("refused"),
+            freeBytes = if (json.isNull("free_bytes")) null else json.getLong("free_bytes"),
+            lowStorage = json.optBoolean("low_storage"),
+        )
+    }
+
+    /**
+     * The report to send for help with syncing, written to [file]: the computer's *Save log…* report as this device
+     * sees it (what it found, what waits, what the computer noted, the recent sync log), headed by [about] and
+     * [extra]. Never the pairing code or the computer's address.
+     */
+    @WorkerThread
+    fun writeSyncReport(
+        file: File,
+        extra: Map<String, String>,
+    ) {
+        val head = JSONObject((about + extra).toMap())
+        requireFacade().callAttr("sync_report", file.absolutePath, head.toString(), syncHubCode)
     }
 
     /** Incremento note types older than this version's, each with what would change. */

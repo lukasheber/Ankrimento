@@ -2,12 +2,16 @@
 
 package com.ichi2.anki.ankrimento
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.text.format.DateUtils
+import android.text.format.Formatter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -50,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,15 +63,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.ankrimento.ui.IncrementoIcons
 import com.ichi2.anki.ankrimento.ui.IncrementoTheme
+import com.ichi2.anki.common.time.TimeManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -101,6 +109,7 @@ class IncrementoSettingsActivity : ComponentActivity() {
     private val device by lazy { AnkrimentoSettings(this) }
     private var profile by mutableStateOf("")
     private var syncHubCode by mutableStateOf("")
+    private var syncState by mutableStateOf<Ankrimento.SyncState?>(null)
     private var backingUp by mutableStateOf(false)
     private var automaticBackups by mutableStateOf(AutomaticBackups.Policy())
 
@@ -1058,6 +1067,112 @@ class IncrementoSettingsActivity : ComponentActivity() {
             // Digits first; a phone pad also has the comma and the dot for the address after the code.
             keyboard = KeyboardType.Phone,
         ) { typed -> pairHub(typed) }
+        if (syncHubCode.isNotEmpty()) SyncStatusRow()
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.ankrimento_sync_report)) },
+            supportingContent = { Text(stringResource(R.string.ankrimento_sync_report_summary)) },
+            modifier = Modifier.clickable(onClick = ::shareSyncReport),
+        )
+    }
+
+    /** How the last Incremento sync went, from this device's own note: a sync in the background that failed says why here. */
+    @Composable
+    private fun SyncStatusRow() {
+        LaunchedEffect(syncHubCode) {
+            syncState =
+                runCatching { withCol { Ankrimento.syncState() } }
+                    .onFailure { Timber.w(it, "Reading the last sync failed") }
+                    .getOrNull()
+        }
+        val state = syncState ?: return
+        val lines = syncStateLines(state)
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.ankrimento_sync_status)) },
+            supportingContent = {
+                Text(
+                    lines.joinToString("\n"),
+                    color =
+                        if (state.error != null || state.skipped > 0 ||
+                            state.lowStorage
+                        ) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            Color.Unspecified
+                        },
+                )
+            },
+        )
+    }
+
+    private fun syncStateLines(state: Ankrimento.SyncState): List<String> {
+        val at = state.at
+        val lines = mutableListOf<String>()
+        if (at == null) {
+            lines += getString(R.string.ankrimento_sync_status_never)
+        } else {
+            val whenText =
+                DateUtils
+                    .getRelativeTimeSpanString(
+                        at * 1000,
+                        TimeManager.time.intTimeMS(),
+                        DateUtils.MINUTE_IN_MILLIS,
+                    ).toString()
+            lines +=
+                when {
+                    state.error != null -> getString(R.string.ankrimento_sync_status_failed, whenText, state.error)
+                    state.skipped > 0 ->
+                        resources.getQuantityString(
+                            R.plurals.ankrimento_sync_status_skipped,
+                            state.skipped,
+                            whenText,
+                            state.skipped,
+                            state.skippedWhy,
+                        )
+                    else -> getString(R.string.ankrimento_sync_status_ok, whenText)
+                }
+            if (state.incomplete > 0) {
+                lines += resources.getQuantityString(R.plurals.ankrimento_sync_status_incomplete, state.incomplete, state.incomplete)
+            }
+        }
+        if (state.lowStorage && state.freeBytes != null) {
+            lines += getString(R.string.ankrimento_sync_status_low_storage, Formatter.formatShortFileSize(this, state.freeBytes))
+        }
+        return lines
+    }
+
+    /** Writes the sync report beside the app and hands it to Android's share sheet, to send for help. */
+    private fun shareSyncReport() {
+        lifecycleScope.launch {
+            val folder = File(cacheDir, "support").apply { mkdirs() }
+            val report = File(folder, "incremento_sync_report_${java.time.LocalDate.now()}.txt")
+            val extra =
+                linkedMapOf(
+                    "Free storage for the app" to Formatter.formatShortFileSize(this@IncrementoSettingsActivity, filesDir.usableSpace),
+                    "All files access" to
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            if (Environment.isExternalStorageManager()) "granted" else "not granted"
+                        } else {
+                            "not needed (Android 10 or older)"
+                        },
+                    "Paired with a computer" to if (syncHubCode.isNotEmpty()) "yes" else "no",
+                )
+            runCatching { withCol { Ankrimento.writeSyncReport(report, extra) } }
+                .onSuccess {
+                    val uri = FileProvider.getUriForFile(this@IncrementoSettingsActivity, "$packageName.apkgfileprovider", report)
+                    val share =
+                        Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_STREAM, uri)
+                            .putExtra(Intent.EXTRA_SUBJECT, report.name)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    // The chooser reads the file too (its preview): the grant reaches it through the clip.
+                    share.clipData = ClipData.newRawUri(report.name, uri)
+                    startActivity(Intent.createChooser(share, getString(R.string.ankrimento_sync_report)))
+                }.onFailure { error ->
+                    Timber.w(error, "Creating the sync report failed")
+                    toast(getString(R.string.ankrimento_sync_report_failed, error.message ?: error.javaClass.simpleName))
+                }
+        }
     }
 
     /** Pairs with the hub the person's text names (empty: stops syncing), finding it on the network, and says what happened. */

@@ -82,7 +82,25 @@
         <item quantity="other">%d alterações enviadas deste aparelho.</item>
     </plurals>
     <string name="ankrimento_sync_conflicts">%1$d registros mudaram em dois aparelhos; o valor deste aparelho foi mantido</string>
-    <string name="ankrimento_sync_problems">%1$d arquivos da pasta de sincronização foram ignorados</string>
+    <string name="ankrimento_sync_problems">%1$d problemas ao sincronizar os dados do Incremento. O primeiro: %2$s</string>
+    <string name="ankrimento_sync_status">Última sincronização do Incremento</string>
+    <string name="ankrimento_sync_status_never">Ainda não sincronizado</string>
+    <string name="ankrimento_sync_status_ok">Sincronizado %1$s</string>
+    <string name="ankrimento_sync_status_failed">Falhou %1$s: %2$s</string>
+    <plurals name="ankrimento_sync_status_skipped">
+        <item quantity="one">%1$s: %2$d lote de alterações do computador foi ignorado, então os seguintes esperam. %3$s</item>
+        <item quantity="many">%1$s: %2$d lotes de alterações do computador foram ignorados, então os seguintes esperam. %3$s</item>
+        <item quantity="other">%1$s: %2$d lotes de alterações do computador foram ignorados, então os seguintes esperam. %3$s</item>
+    </plurals>
+    <plurals name="ankrimento_sync_status_incomplete">
+        <item quantity="one">Aguardando %1$d lote de alterações que ainda não está completo</item>
+        <item quantity="many">Aguardando %1$d lotes de alterações que ainda não estão completos</item>
+        <item quantity="other">Aguardando %1$d lotes de alterações que ainda não estão completos</item>
+    </plurals>
+    <string name="ankrimento_sync_status_low_storage">Armazenamento quase cheio: %1$s livres. Os documentos podem não caber.</string>
+    <string name="ankrimento_sync_report">Compartilhar relatório de sincronização</string>
+    <string name="ankrimento_sync_report_summary">Para ajuda quando os dados do Incremento não sincronizam: versões, contagens, nomes de documentos e o registro recente da sincronização. Sem senhas, chaves ou endereços.</string>
+    <string name="ankrimento_sync_report_failed">Falha ao criar o relatório de sincronização: %1$s</string>
     <string name="ankrimento_sync_receiving_documents">Recebendo documentos do computador: %1$d de %2$d</string>
     <string name="ankrimento_sync_sending_documents">Enviando documentos para o computador: %1$d de %2$d</string>
     <string name="ankrimento_sync_report_still_title">Ainda sincronizando com o computador</string>
