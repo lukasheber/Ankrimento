@@ -98,6 +98,25 @@ def test_a_priority_set_on_the_desktop_reaches_the_phone_and_back(rt, pair):
     assert desktop.priority(card) == 60.0
 
 
+def test_a_batch_over_8_mb_from_a_computer_on_0_3_5_reaches_the_phone(rt, pair):
+    # Computers on 0.3.5 or earlier could publish batches over 8 MB, which phones refused at every sync.
+    import hashlib
+
+    phone, desktop, store = pair
+    card = _card(rt)
+    desktop.set_priority(card, 25.0)
+    desktop.sync(store)
+    for path in [path for path in store._files if path.endswith(".pack")]:
+        big = store._files.pop(path) + b" " * (9 * 1024 * 1024)
+        folder, name = path.rsplit("/", 1)
+        epoch, first, _ = name.split("-")
+        store.write(f"{folder}/{epoch}-{first}-{hashlib.sha256(big).hexdigest()}.pack", big)
+
+    phone.sync(store)
+
+    assert phone.priority(card) == 25.0
+
+
 def _library_of_one_card(rt, phone, store):
     card = _card(rt)
     phone.set_priority(card, 10.0)
