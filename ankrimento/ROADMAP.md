@@ -79,7 +79,7 @@ Mobile principles that guide every item:
 | ✅ | Long-press selection, then Extract from the selection menu | |
 | ✅ | Highlight left by extraction; mark read to here | |
 | ✅ | Tap to hide the bars | |
-| ✅ | Find in document | A search sheet with the matching pages and excerpts; a match opens with its words highlighted, then a previous/next bar. Upstream's text index is filled by the viewer's pdf.js on the device (desktop uses PyMuPDF), through upstream's indexer, so Search ALL finds it too |
+| ✅ | Find in document | A search sheet with every match and its excerpt (the words as typed, each repeat on a page its own match, as desktop since 2026.12.03); a match opens with that occurrence highlighted, then a previous/next bar. Pages Find opens are not where reading was left, and pages beyond the daily page limit are not searched, as on desktop. Upstream's text index is filled by the viewer's pdf.js on the device (desktop uses PyMuPDF), through upstream's indexer, so Search ALL finds it too |
 | ✅ | Contents (outline) sheet: nested entries with page numbers, the current part marked | Through the viewer's own contents jump |
 | ✅ | Bookmarks, annotations, highlight notes, colours | Bookmarks and highlights sheet (⋮): bookmark the page, open or delete bookmarks; highlights by page with their colour (upstream's eight) and note, each opened, recoloured, noted or deleted; Highlight on the selection menu; upstream's six annotation styles (highlight, underline, squiggly, dashed, dotted, strikethrough) in each highlight's dialog, drawn by the viewer; a comment on each bookmark |
 | ✅ | The viewer's own buttons on a highlight, sized for a finger | Colour, note, resize and remove grow from 16px to 32px (48px to touch), lifted clear of the text. Colour opens the phone's colours (also for the next highlight and the default, saved per profile as on desktop); note opens the highlight's dialog |
@@ -165,6 +165,11 @@ Mobile principles that guide every item:
 | ✅ | Set a document's priority from the Library [2026.11.11] | Long press a document to start picking (tap adds or removes more, the top bar counts them, Back or ✕ ends), then **Set priority** in the top bar: the slider starts at the shared priority, or 50 when they differ. Upstream's `set_priorities` saves all in one transaction, and none change if one document is gone (desktop checks first). Checked on the tablet with two EPUBs: the list re-sorted, and the dialog reopened at the new value |
 | ✅ | Hide the parent context icon [2026.11.11] | Settings → Topics and items → **Show parent**, desktop's `reviewer_parent_context_enabled` (default on). Off removes **Show parent** from AnkiDroid's reviewer menu and the readers' ⋮ menu. Checked on the tablet in a PDF reader, off and on again |
 | ➖ | Set Priority for a Browser selection [2026.11.11] | Desktop's Browser menu; AnkiDroid's browser is not extended, and priorities are set on the card (reviewer chip, readers, tree) |
+| ✅ | Find steps through each match, including repeats on one page [2026.12.03] | See Find in document above. Upstream's viewer now turns the page itself for Find, marks one occurrence, and reports the page as a find, which the phone answers as desktop does |
+| ⬜ | Delete documents and their source PDFs to free space [2026.12.03] | Desktop's bookshelf: a review of the cards and nested attachments, then the notes and the managed PDF files go (`plan_pdf_source_deletion`, `unlink_planned_pdf_sources`). Useful on a phone with little storage; needs a Library action and the review screen |
+| ➖ | Bookshelf remembers its sort per profile [2026.12.03] | Desktop's bookshelf dialog; the phone's Library has its own sort chips |
+| ➖ | Lookup browser: address bar and bookmarks [2026.12.03] | Desktop's popup browser; the phone hands lookups to the system browser |
+| ➖ | Zoom percentage box in the PDF toolbar [2026.12.03] | The phone zooms by pinching |
 | ✅ | PDF checks before import (password-protected, damaged, no text layer) [2026.11.04] | Through `pypdf` instead of desktop's PyMuPDF, and a `QPdfDocument` stand-in. Limits: a PDF with owner-only AES encryption is refused because the phone has no crypto library (desktop opens it), and a PDF with a damaged cross-reference table is accepted when its page objects can be found |
 
 ## 4. Extraction and cards [11]
@@ -300,6 +305,11 @@ From desktop v2026.11.04 + 23 (evaluated in "Reading progress and links between 
 From desktop v2026.11.11 (taken in; no schema change, parity check clean):
 
 44. ~~Document priority from the Library, and a switch for the parent context icon~~ (done).
+
+From desktop v2026.12.03 (taken in; no schema change, parity check clean):
+
+60. ~~Find by match, as desktop's new viewer expects~~ (done).
+61. Deleting documents with their source PDFs from the Library (⬜). Desktop-only: the lookup browser's address bar and bookmarks, the bookshelf's remembered sort, the zoom box, scheduler presets. Free on the phone through upstream's code: archived (Wayback Machine) pages keep their images, and the viewer's sharper Snapshot of scanned pages.
 
 Learning-loop UX review (2026-11-12, on the tablet), done in one pass:
 

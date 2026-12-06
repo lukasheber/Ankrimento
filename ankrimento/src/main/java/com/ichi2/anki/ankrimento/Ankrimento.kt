@@ -696,14 +696,15 @@ object Ankrimento {
         requireFacade().callAttr("pdf_index_pages", cardId, JSONArray(pages).toString())
     }
 
-    /** A page matching a search: its number, a short excerpt, and the longer one the viewer highlights. */
+    /** One occurrence of the words found: [occurrence] counts them on [page] from 0, as the viewer marks them. */
     data class PdfSearchHit(
         val page: Int,
         val snippet: String,
         val excerpt: String,
+        val occurrence: Int = 0,
     )
 
-    /** The pages of the PDF matching [query], in page order (upstream's search of the text index). */
+    /** Each occurrence of [query] in the PDF, in page order (upstream's search of the text index). */
     @WorkerThread
     fun pdfSearch(
         cardId: Long,
@@ -712,7 +713,7 @@ object Ankrimento {
         val hits = JSONArray(requireFacade().callAttr("pdf_search", cardId, query).toString())
         return List(hits.length()) { index ->
             val hit = hits.getJSONObject(index)
-            PdfSearchHit(hit.getInt("page"), hit.getString("snippet"), hit.getString("excerpt"))
+            PdfSearchHit(hit.getInt("page"), hit.getString("snippet"), hit.getString("excerpt"), hit.optInt("occurrence", 0))
         }
     }
 

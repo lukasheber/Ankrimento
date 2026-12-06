@@ -445,22 +445,34 @@ class PdfReaderActivity : ReaderActivity() {
         }
     }
 
-    /** Opens the page of match [index], with the matches highlighted as desktop's find shows them. */
+    /**
+     * Shows match [index] as desktop's find does (``open_current_pdf_search_hit``): the viewer turns to its page as a
+     * find, which leaves where reading was left alone, and marks that occurrence.
+     */
     private fun openHit(index: Int) {
-        val hit = findHits.getOrNull(index) ?: return
+        if (findHits.getOrNull(index) == null) return
         findIndex = index
-        goToPage(hit.page)
-        val hits = JSONArray(findHits.map { JSONObject().put("page", it.page).put("snippet", it.snippet).put("excerpt", it.excerpt) })
-        val state = JSONObject().put("query", findQuery).put("hits", hits).put("activeIndex", index)
-        // After the page turn, so the viewer scrolls to the match on the page it shows.
-        webView.postDelayed(
-            {
-                webView.evaluateJavascript(
-                    "window.incrementoReceivePdfSearchState && window.incrementoReceivePdfSearchState($state);",
-                    null,
-                )
-            },
-            HIT_DELAY_MS,
+        val hits =
+            JSONArray(
+                findHits.map {
+                    JSONObject()
+                        .put("page", it.page)
+                        .put("occurrence", it.occurrence)
+                        .put("snippet", it.snippet)
+                        .put("excerpt", it.excerpt)
+                },
+            )
+        val state =
+            JSONObject()
+                .put("query", findQuery)
+                .put("hits", hits)
+                .put("activeIndex", index)
+                .put("jump", true)
+                .put("pending", false)
+                .put("replaceQuery", true)
+        webView.evaluateJavascript(
+            "window.incrementoReceivePdfSearchState && window.incrementoReceivePdfSearchState($state);",
+            null,
         )
         overlay = {
             FindBar(
@@ -502,7 +514,8 @@ class PdfReaderActivity : ReaderActivity() {
         overlay = null
         findIndex = -1
         webView.evaluateJavascript(
-            "window.incrementoReceivePdfSearchState && window.incrementoReceivePdfSearchState({query: '', hits: [], activeIndex: -1});",
+            "window.incrementoReceivePdfSearchState && " +
+                "window.incrementoReceivePdfSearchState({query: '', hits: [], activeIndex: -1, replaceQuery: true});",
             null,
         )
     }
@@ -550,7 +563,10 @@ class PdfReaderActivity : ReaderActivity() {
         script: String,
     ) = ReaderTool(getString(label), icon) { webView.evaluateJavascript(script, null) }
 
-    /** Upstream reports page turns as `incremento_pdf_nav:<card>:<page>` and zoom as `incremento_pdf_zoom:<card>:<zoom>`. */
+    /**
+     * Upstream reports page turns as `incremento_pdf_nav:<card>:<page>` (with `:find` when find turned the page) and
+     * zoom as `incremento_pdf_zoom:<card>:<zoom>`.
+     */
     private fun followViewer(message: String) {
         if (message.startsWith(SCROLL_PREFIX)) {
             runCatching { JSONObject(message.removePrefix(SCROLL_PREFIX)).optDouble("scrollRatio", 0.0) }
@@ -559,7 +575,7 @@ class PdfReaderActivity : ReaderActivity() {
             return
         }
         val parts = message.split(':')
-        if (parts.size != 3) return
+        if (parts.size != 3 && !(parts.size == 4 && parts[0] == "incremento_pdf_nav" && parts[3] == "find")) return
         when (parts[0]) {
             "incremento_pdf_nav" -> parts[2].toIntOrNull()?.let { showPage(it, pages) }
             "incremento_pdf_zoom" -> parts[2].toDoubleOrNull()?.let { zoom = it }
@@ -1086,9 +1102,6 @@ class PdfReaderActivity : ReaderActivity() {
         /** Desktop's highlight shortcut (Ctrl+H), which highlights the selection in the default colour. */
         private const val HIGHLIGHT_JS =
             "window.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyH', key: 'h', ctrlKey: true, bubbles: true}));"
-
-        /** Long enough for the page turn before the viewer is told which match to show. */
-        private const val HIT_DELAY_MS = 450L
 
         /** The PDFs whose text this device read itself (upstream records them as "empty" otherwise). */
         private const val TEXT_PREFERENCES = "ankrimento_pdf_text"

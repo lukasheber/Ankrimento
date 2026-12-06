@@ -458,14 +458,39 @@ def _citation(card_id: int, section_index: int, start_offset: int) -> str:
     return make_reader_anchor_html(command, title)
 
 
+def _search_snippet(text: str, query: str, max_len: int = 180) -> str:
+    """Mirrors ``_epub_search_snippet``."""
+    import re
+
+    plain = " ".join(str(text or "").split())
+    if not plain:
+        return ""
+    lowered = plain.lower()
+    needle = str(query or "").strip().lower()
+    idx = lowered.find(needle) if needle else -1
+    if idx < 0:
+        for token in [tok for tok in re.findall(r"\w+", needle) if len(tok) >= 2]:
+            idx = lowered.find(token)
+            if idx >= 0:
+                break
+    if idx < 0:
+        return plain[:max_len]
+    start = max(0, idx - (max_len // 3))
+    end = min(len(plain), start + max_len)
+    snippet = plain[start:end]
+    if start > 0:
+        snippet = "..." + snippet
+    if end < len(plain):
+        snippet += "..."
+    return snippet
+
+
 def search(card_id: int, query: str, limit: int = 120) -> list[dict[str, Any]]:
     """The sections matching ``query`` in section order, with their titles and an excerpt.
 
     Upstream's search of its per-section text index, which its import fills.
     """
     from incremento.backend.db import search_epub_text_index_for_card
-
-    from ankrimento.pdf_reader import _search_snippet
 
     normalized = str(query or "").strip()
     if not normalized:

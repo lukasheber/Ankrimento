@@ -138,6 +138,9 @@ def page_cards_script(card_id: int, page: int) -> str:
 
 # The highlight the viewer created for the extraction that follows it.
 _last_highlight: dict[int, str] = {}
+#: The PDFs that find has turned to another page than where reading was left: their scrolling is not saved
+#: (desktop's ``find_transient``).
+_find_transient: set[int] = set()
 
 
 def _appearance_mode(card_id: int) -> str:
@@ -186,6 +189,7 @@ def start_script(card_id: int, file_url: str, worker_url: str, jump: dict[str, A
     """
     from incremento.backend.document_passages import normalize_passage
 
+    _find_transient.discard(int(card_id))  # the viewer opens where reading was left
     from incremento.backend.config_service import (
         configured_pdf_controls_collapsed,
         configured_pdf_link_preview_size,
@@ -271,8 +275,12 @@ def handle(card_id: int, msg: str) -> list[str]:
         return json.loads(msg[len(prefix):])
 
     if msg.startswith(MSG_NAV):
-        # Mirrors the _MSG_NAV branch, including the daily page limit.
-        _, raw_card, raw_page = msg.split(":")
+        # Mirrors the _MSG_NAV branch, including the daily page limit. A page find turned to (":find") is counted as
+        # read but is not where reading was left.
+        parts = msg.split(":")
+        if not (len(parts) == 3 or (len(parts) == 4 and parts[3] == "find")):
+            return []
+        _, raw_card, raw_page = parts[:3]
         if int(raw_card) != card_id:
             return []
         page = int(raw_page)
@@ -288,7 +296,12 @@ def handle(card_id: int, msg: str) -> list[str]:
             and page > int(allowed_max)
         ):
             return [_js_call("incrementoReceivePdfLimitStatus", status)]
-        pdf_manager.set_page(addon_dir, profile, card_id, page)
+        if len(parts) == 3:
+            pdf_manager.set_page(addon_dir, profile, card_id, page)
+        if len(parts) == 4 and page != current:
+            _find_transient.add(card_id)
+        else:
+            _find_transient.discard(card_id)
         reading_pages.record("pdf", card_id, page)
         return [_js_call("incrementoReceivePdfLimitStatus", _limit_status(card_id, current_page=page))]
     if msg.startswith(MSG_ZOOM):
@@ -299,7 +312,7 @@ def handle(card_id: int, msg: str) -> list[str]:
         return []
     if msg.startswith(MSG_SCROLL):
         data = payload(MSG_SCROLL)
-        if int(data.get("cardId", 0) or 0) == card_id:
+        if int(data.get("cardId", 0) or 0) == card_id and card_id not in _find_transient:
             pdf_manager.set_scroll_ratio(addon_dir, profile, card_id, float(data.get("scrollRatio", 0.0) or 0.0))
         return []
     if msg.startswith(MSG_APPEARANCE):
@@ -561,25 +574,9 @@ def index_pages(card_id: int, pages: list[str]) -> None:
     )
 
 
-def _search_snippet(text: str, query: str, max_len: int = 180) -> str:
+def _search_snippet(plain: str, offset: int, max_len: int = 180) -> str:
     """Mirrors ``_pdf_search_snippet``."""
-    import re
-
-    plain = " ".join(str(text or "").split())
-    if not plain:
-        return ""
-    lowered = plain.lower()
-    needle = str(query or "").strip().lower()
-    idx = lowered.find(needle) if needle else -1
-    if idx < 0:
-        tokens = [tok for tok in re.findall(r"\w+", needle) if len(tok) >= 2]
-        for token in tokens:
-            idx = lowered.find(token)
-            if idx >= 0:
-                break
-    if idx < 0:
-        return plain[:max_len]
-    start = max(0, idx - (max_len // 3))
+    start = max(0, offset - (max_len // 3))
     end = min(len(plain), start + max_len)
     snippet = plain[start:end]
     if start > 0:
@@ -590,25 +587,32 @@ def _search_snippet(text: str, query: str, max_len: int = 180) -> str:
 
 
 def search(card_id: int, query: str, limit: int = 250) -> list[dict]:
-    """Mirrors ``current_card_pdf_search_hits``: the pages matching ``query``, in page order."""
-    from incremento.backend.db import search_pdf_text_index_for_card
+    """Mirrors ``current_card_pdf_search_hits``: each occurrence of the words as typed, in page order, within the
+    pages the daily limit allows (``_update_pdf_search``'s ``max_page``)."""
+    import re
+    from unicodedata import normalize
 
-    normalized = str(query or "").strip()
-    if not normalized:
+    from incremento.backend.db import search_pdf_text_index_for_card
+    from incremento.backend.pdf_reader_state import maximum_reference_page
+
+    normalized = " ".join(normalize("NFKC", str(query or "")[:200]).split())
+    if not normalized or limit <= 0:
         return []
     addon_dir, profile = _context()
-    rows = search_pdf_text_index_for_card(addon_dir, profile, int(card_id), normalized, limit=limit)
-    return sorted(
-        (
-            {
-                "page": int(page),
-                "snippet": _search_snippet(text or "", normalized),
-                "excerpt": _search_snippet(text or "", normalized, max_len=260),
-            }
-            for page, text in rows
-        ),
-        key=lambda hit: hit["page"],
-    )
+    maximum = maximum_reference_page(_limit_status(int(card_id)))
+    rows = search_pdf_text_index_for_card(addon_dir, profile, int(card_id), normalized, limit=limit, max_page=maximum)
+    pattern = re.compile(re.escape(normalized.lower()))
+    hits: list[dict] = []
+    for page, text in sorted(rows):
+        plain = " ".join(normalize("NFKC", text).split())
+        for occurrence, match in enumerate(pattern.finditer(plain.lower())):
+            offset = match.start()
+            hits.append({"page": int(page), "occurrence": occurrence,
+                         "snippet": _search_snippet(plain, offset),
+                         "excerpt": _search_snippet(plain, offset, max_len=260)})
+            if len(hits) >= limit:
+                return hits
+    return hits
 
 
 # ── Bookmarks and highlights outside the viewer ──────────────────────────────

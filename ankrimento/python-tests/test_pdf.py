@@ -64,6 +64,36 @@ def test_navigation_zoom_scroll_and_read_marker_are_saved(rt, pdf_card):
     assert ", 3, 1.5, 0.25, 2, " in script
 
 
+def test_a_page_turned_by_find_is_counted_but_not_where_reading_was_left(rt, pdf_card):
+    # Desktop 2026.12.03's viewer turns pages for Find with "incremento_pdf_nav:<card>:<page>:find".
+    from incremento.backend import pdf_manager
+
+    addon_dir, profile = str(rt.addon_dir), rt.profile
+    facade.pdf_message(pdf_card, f"incremento_pdf_nav:{pdf_card}:2")
+
+    facade.pdf_message(pdf_card, f"incremento_pdf_nav:{pdf_card}:3:find")
+
+    assert pdf_manager.get_page(addon_dir, profile, pdf_card) == 2
+
+
+def test_scrolling_a_page_find_turned_to_does_not_move_where_reading_was_left(rt, pdf_card):
+    from incremento.backend import pdf_manager
+
+    addon_dir, profile = str(rt.addon_dir), rt.profile
+    scroll = lambda ratio: facade.pdf_message(  # noqa: E731
+        pdf_card, "incremento_pdf_scroll:" + json.dumps({"cardId": pdf_card, "scrollRatio": ratio}))
+    facade.pdf_message(pdf_card, f"incremento_pdf_nav:{pdf_card}:2")
+    scroll(0.25)
+
+    facade.pdf_message(pdf_card, f"incremento_pdf_nav:{pdf_card}:3:find")
+    scroll(0.75)
+
+    assert pdf_manager.get_scroll_ratio(addon_dir, profile, pdf_card) == 0.25
+    facade.pdf_message(pdf_card, f"incremento_pdf_nav:{pdf_card}:3")
+    scroll(0.5)
+    assert pdf_manager.get_scroll_ratio(addon_dir, profile, pdf_card) == 0.5
+
+
 def test_highlights_round_trip(rt, pdf_card):
     from incremento.backend.pdf_highlights import load_highlights
 
