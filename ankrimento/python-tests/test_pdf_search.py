@@ -51,6 +51,24 @@ def test_find_stays_within_the_pages_the_daily_limit_allows(rt, tmp_path, monkey
     assert [hit["page"] for hit in json.loads(facade.pdf_search(card_id, "gamma"))] == [1, 2]
 
 
+def test_a_pdf_upstream_failed_to_index_is_read_again_by_the_device(rt, tmp_path):
+    # Upstream records "error" and waits a day before retrying; the viewer's own text must not wait.
+    from ankrimento import pdf_reader
+    from incremento.backend.search_indexer import index_pdf_documents
+
+    card_id = _import(tmp_path, "Failed")
+
+    def failing(*args, **kwargs):
+        raise OSError("unreadable")
+
+    index_pdf_documents(str(rt.addon_dir), rt.profile, [(card_id, pdf_reader.pdf_path(card_id))],
+                        extractor=failing, force=True)
+
+    assert facade.pdf_index_state(card_id) == "stale"
+    facade.pdf_index_pages(card_id, json.dumps(["Recovered text"]))
+    assert [hit["page"] for hit in json.loads(facade.pdf_search(card_id, "recovered"))] == [1]
+
+
 def test_upstreams_search_all_finds_the_devices_text(rt, tmp_path):
     from incremento.backend.db import search_pdf_text_index
 

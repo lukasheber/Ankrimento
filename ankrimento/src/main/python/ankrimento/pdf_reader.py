@@ -552,7 +552,8 @@ def index_state(card_id: int) -> str:
     ).fetchone()
     mtime_ns, size_bytes = _signature(path)
     # index_pdf_documents' own freshness check.
-    if not _state_is_current(row, mtime_ns=mtime_ns, size_bytes=size_bytes, now=int(time.time())):
+    # Upstream waits a day before retrying a PDF it failed to read; the viewer's own text needn't wait.
+    if row[0] == "error" or not _state_is_current(row, mtime_ns=mtime_ns, size_bytes=size_bytes, now=int(time.time())):
         return "stale"
     return "empty" if row[0] == "empty" else "current"
 

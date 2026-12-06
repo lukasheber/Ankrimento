@@ -196,7 +196,9 @@ object Ankrimento {
             "start",
             host,
             col.colDb.absolutePath,
-            File(context.filesDir, "ankrimento/addons21").absolutePath,
+            // The real path: filesDir is under /data/user/0, a link to /data/data, and upstream refuses
+            // files reached through a link (the saved OCR store, read when indexing a PDF's text).
+            File(context.filesDir, "ankrimento/addons21").canonicalPath,
             profile,
             buildId,
             // The app's language (AnkiDroid's own setting applies it to resources), as Anki's on desktop.
